@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>Escuro — Encontro com Max (texto empurra imagem)</title>
+<style>
+:root{
+  --bg:#000;
+  --muted: rgba(255,255,255,0.06);
+  --dialog-bg: rgba(0,0,0,0.94);
+  --white:#fff;
+  --bubble-bg: rgba(255,255,255,0.06);
+  --red:#ff3b3b;
+  --nav-bg: rgba(255,255,255,0.12);
+}
+
+/* base */
+html,body{height:100%;margin:0;background:var(--bg);font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial; color:var(--white); -webkit-font-smoothing:antialiased;}
+#game{position:relative;width:100%;height:100vh;overflow:hidden;background:linear-gradient(#000,#050505);}
+
+/* world */
+#world{position:absolute; left:0; top:0; height:100%; width:3600px; transform:translateX(0); will-change:transform;}
+#ground{position:absolute; left:0; bottom:0; height:260px; width:100%; background:linear-gradient(#080808,#0f0f0f); pointer-events:none}
+
+/* cat fixed */
+#cat{position:fixed; left:50%; bottom:120px; transform:translateX(-50%); width:140px; height:140px; z-index:80; display:flex; align-items:center; justify-content:center; pointer-events:none;}
+#cat img{width:100%;height:100%;object-fit:contain;display:block}
+
+/* max */
+.worldItem{position:absolute; bottom:120px;}
+#max{position:absolute; width:160px; height:160px; z-index:70; cursor:pointer; display:none;}
+#max img{width:100%;height:100%;object-fit:contain;border-radius:10px;display:block}
+
+/* bubble */
+.bubble{position:fixed; left:50%; transform:translateX(-50%); z-index:160; background:var(--bubble-bg); padding:10px 14px; border-radius:12px; max-width:86%; font-size:16px; display:none; box-shadow:0 10px 30px rgba(0,0,0,0.6);}
+.bubble.show{display:block; animation:pop .24s ease-out;}
+@keyframes pop{ from { transform: translate(-50%,-6px) scale(.94); opacity:0 } to { transform: translate(-50%,0) scale(1); opacity:1 } }
+
+/* ===== MODAL MAX ===== */
+.maxModal{
+  position:fixed;
+  left:50%;
+  top:8%;
+  transform:translateX(-50%);
+  width:94%;
+  max-width:980px;
+  max-height:80vh;
+  background:var(--dialog-bg);
+  border-radius:14px;
+  display:none;
+  z-index:420;
+  overflow:hidden;
+  box-shadow:0 18px 46px rgba(0,0,0,0.6);
+}
+.maxInner{ display:flex; width:100%; height:100%; align-items:flex-start; gap:8px; }
+.maxPortrait{ flex:0 0 140px; padding:12px; display:flex; align-items:flex-start; justify-content:center; border-right:1px solid rgba(255,255,255,0.05); box-sizing:border-box; }
+.maxPortrait img{ width:110px; height:110px; object-fit:cover; border-radius:10px; }
+.maxContent{ flex:1 1 auto; padding:12px 14px; overflow:auto; box-sizing:border-box; min-width:160px; }
+.maxTitle{ font-size:18px; font-weight:800; margin:0 0 6px 0; }
+.maxText{ font-size:15.5px; line-height:1.32; white-space:pre-wrap; word-break:normal; overflow-wrap:break-word; margin:0; color:var(--white); }
+.maxModalClose{ position:absolute; right:10px; top:10px; background:none; border:none; color:var(--white); font-size:20px; cursor:pointer; z-index:430; }
+
+/* joystick */
+#joy{position:fixed; left:18px; bottom:18px; width:120px; height:120px; border-radius:999px; background:var(--muted); z-index:260; touch-action:none}
+#joy .knob{position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:48px; height:48px; border-radius:50%; background:#fff}
+
+/* PHOTO SEQUENCE -- FIX: frames auto-height so text pushes image down */
+#photoSeq{position:fixed; left:0; top:0; width:100%; height:100vh; display:none; background:#000; z-index:600; overflow:hidden; -webkit-overflow-scrolling:touch;}
+#photoFrameContainer{height:100vh; overflow-y:auto; padding:18px 12px; box-sizing:border-box;}
+
+/* each frame: auto height (not 100vh) so text grows naturally and image is pushed down */
+.photoFrame{
+  width:100%;
+  max-width:960px;
+  margin: 0 auto 18px auto;
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:12px;
+  padding:0 6px 24px 6px;
+  box-sizing:border-box;
+  /* no fixed height, allow content to expand */
+}
+
+/* text above image, normal flow */
+.photoText{
+  width:100%;
+  font-size:20px;
+  line-height:1.35;
+  color:var(--red);
+  white-space:pre-wrap;
+  word-break:normal;
+  margin:0;
+}
+
+/* image wrapper below text */
+.photoImageWrap{
+  width:100%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  margin-top:6px;
+}
+.photoImage{
+  width:100%;
+  max-width:760px;
+  height:auto;
+  object-fit:contain;
+  border-radius:8px;
+  box-shadow:0 8px 30px rgba(0,0,0,.6);
+  display:block;
+}
+
+/* NAV ARROW */
+#navNext{
+  position:fixed;
+  right:12px;
+  bottom:120px;
+  z-index:660;
+  background: var(--nav-bg);
+  border:1px solid rgba(255,255,255,0.20);
+  color:var(--white);
+  width:64px;
+  height:64px;
+  border-radius:14px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:28px;
+  cursor:pointer;
+  box-shadow: 0 8px 26px rgba(0,0,0,0.6), 0 2px 6px rgba(255,255,255,0.03) inset;
+  backdrop-filter: blur(4px);
+}
+#navNext.hidden{display:none}
+
+/* Continue button */
+#continueBtn{position:fixed; left:50%; transform:translateX(-50%); bottom:28px; padding:12px 18px; border-radius:12px; background:#111; color:#fff; border:2px solid #fff; display:none; z-index:520}
+
+/* music controls */
+#startControls{position:fixed; right:18px; top:18px; z-index:520; display:flex; gap:8px; align-items:center}
+#playBtn{padding:10px 12px; border-radius:10px; background:rgba(255,255,255,0.08); color:var(--white); border:1px solid rgba(255,255,255,0.06); cursor:pointer}
+
+/* responsive tweaks */
+@media (max-width:720px){
+  .maxModal{ top:4%; width:96%; max-width:720px; max-height:86vh; border-radius:12px; }
+  .maxPortrait{ flex:0 0 110px; padding:10px; border-right:none; border-bottom:1px solid rgba(255,255,255,0.04); }
+  .maxInner{ flex-direction:column; align-items:center; }
+  .maxContent{ padding:12px; }
+  .photoText{ font-size:18px; }
+  #navNext{ right:8px; bottom:96px; width:56px; height:56px; font-size:24px; border-radius:12px; }
+  #joy{ left:12px; bottom:12px; width:100px; height:100px; }
+}
+</style>
+</head>
+<body>
+  <div id="game">
+    <div id="world" aria-hidden="true">
+      <div id="ground" style="width:3600px;"></div>
+      <div id="max" class="worldItem" style="left:2200px;"><img id="maxImg" src="" alt="Max"></div>
+    </div>
+
+    <div id="cat"><img id="catImg" src="" alt="gatinho"></div>
+    <div id="catBubble" class="bubble" role="status" aria-live="polite"></div>
+
+    <div class="maxModal" id="maxModal" role="dialog" aria-modal="true">
+      <button class="maxModalClose" id="maxModalClose" aria-label="Fechar">✕</button>
+      <div class="maxInner">
+        <div class="maxPortrait"><img id="maxPortraitImg" src="" alt="Max"></div>
+        <div class="maxContent">
+          <div class="maxTitle">Max</div>
+          <p class="maxText" id="maxModalText"></p>
+        </div>
+      </div>
+    </div>
+
+    <div id="joy"><div class="knob"></div></div>
+
+    <div id="photoSeq" aria-hidden="true"><div id="photoFrameContainer"></div></div>
+    <div id="navNext" class="hidden" aria-hidden="true">→</div>
+    <button id="continueBtn">Continuar</button>
+
+    <div id="startControls">
+      <button id="playBtn">Tocar música</button>
+    </div>
+    <audio id="bgAudio" src="musica2.mp3" loop preload="auto"></audio>
+  </div>
+
+<script>
+/* Helpers */
+function sleep(ms){ return new Promise(r=>setTimeout(r,ms)); }
+function probeImage(url){ return new Promise(res=>{ const i=new Image(); i.onload=()=>res(true); i.onerror=()=>res(false); i.src=url; }); }
+async function findFirst(list){ for(const f of list){ try{ if(await probeImage(f)) return f; }catch(e){} } return null; }
+
+/* DOM refs */
+const world = document.getElementById('world');
+const catImg = document.getElementById('catImg');
+const max = document.getElementById('max');
+const maxImg = document.getElementById('maxImg');
+const catBubble = document.getElementById('catBubble');
+
+const maxModal = document.getElementById('maxModal');
+const maxModalClose = document.getElementById('maxModalClose');
+const maxPortraitImg = document.getElementById('maxPortraitImg');
+const maxModalText = document.getElementById('maxModalText');
+
+const joy = document.getElementById('joy');
+const knob = joy.querySelector('.knob');
+
+const photoSeq = document.getElementById('photoSeq');
+const photoFrameContainer = document.getElementById('photoFrameContainer');
+const navNext = document.getElementById('navNext');
+const continueBtn = document.getElementById('continueBtn');
+
+const playBtn = document.getElementById('playBtn');
+const bgAudio = document.getElementById('bgAudio');
+
+/* Assets discovery */
+const candidates = { cat:['gato.png','gato.jpg','gato.webp','cat.png'], gif:['gatogif.gif','gato_walk.gif','cat_walk.gif'], max:['max.png','max.jpg','max.webp'] };
+let assets = { cat:null, gif:null, max:null };
+(async()=>{
+  assets.cat = await findFirst(candidates.cat);
+  assets.gif = await findFirst(candidates.gif);
+  assets.max = await findFirst(candidates.max);
+  if(assets.cat) catImg.src = assets.cat;
+  max.style.left = '2200px';
+  if(assets.max){ maxImg.src = assets.max; maxPortraitImg.src = assets.max; max.style.display = 'none'; }
+})();
+
+/* World state */
+let worldX = 0;
+const worldWidth = 3600;
+let speed = 0;
+let dragging=false, activePointer=null, joyCenter=null;
+const keys = {};
+const proximityThreshold = 48;
+let initialSequenceDone=false, justRevealed=false, proximityTriggered=false, walkBalloonTimer=null;
+
+/* compute limits & set translate */
+function computeLimits(){ const minTranslate = Math.min(window.innerWidth - worldWidth, 0); return {minTranslate, maxTranslate:0}; }
+function setWorldTranslate(x, withTransition=false){
+  const {minTranslate, maxTranslate} = computeLimits();
+  const clamped = Math.max(minTranslate, Math.min(maxTranslate, x));
+  worldX = clamped;
+  if(withTransition){ world.style.transition='transform .5s cubic-bezier(.2,.9,.25,1)'; requestAnimationFrame(()=> world.style.transform=`translateX(${worldX}px)`); setTimeout(()=> world.style.transition='',520); }
+  else world.style.transform = `translateX(${worldX}px)`;
+}
+function worldToScreenX(px){ return worldX + px; }
+function screenCenterX(){ return Math.round(window.innerWidth/2); }
+
+/* Keyboard fallback */
+window.addEventListener('keydown', e=>{ if(e.key==='ArrowRight'||e.key==='d') keys.right=true; if(e.key==='ArrowLeft'||e.key==='a') keys.left=true; });
+window.addEventListener('keyup', e=>{ if(e.key==='ArrowRight'||e.key==='d') keys.right=false; if(e.key==='ArrowLeft'||e.key==='a') keys.left=false; });
+
+/* Joystick (robust) */
+function startDrag(e){ e.preventDefault(); dragging=true; activePointer=e.pointerId; const r=joy.getBoundingClientRect(); joyCenter={x:r.left+r.width/2,y:r.top+r.height/2}; try{ if(activePointer) joy.setPointerCapture(activePointer); }catch(e){} }
+function onDrag(e){ if(!dragging) return; if(e.pointerId!=null && activePointer!=null && e.pointerId!==activePointer) return; const dx = e.clientX - joyCenter.x; const max=40; const clamped = Math.max(-max, Math.min(max, dx)); knob.style.transform = `translate(calc(${clamped}px), 0)`; speed = clamped / max; }
+function endDrag(e){ try{ if(activePointer!=null) joy.releasePointerCapture(activePointer); }catch(e){} dragging=false; activePointer=null; knob.style.transform='translate(0,0)'; speed=0; }
+joy.addEventListener('pointerdown', startDrag);
+window.addEventListener('pointermove', onDrag);
+window.addEventListener('pointerup', endDrag);
+window.addEventListener('pointercancel', endDrag);
+
+/* Cat bubbles */
+const walkMessages = ["Está tão escuro aqui...","Por que estou sozinho?","Talvez eu ache a saída daqui..."];
+let walkIndex = 0;
+function showCatBubble(text, duration=4200){
+  catBubble.textContent = text;
+  catBubble.classList.add('show');
+  const catRect = document.getElementById('cat').getBoundingClientRect();
+  const top = Math.max(8, catRect.top - 120);
+  catBubble.style.top = top + 'px';
+  setTimeout(()=> catBubble.classList.remove('show'), duration);
+}
+function startWalkingBalloonsRepeat(){ if(walkBalloonTimer) return; walkIndex=0; showCatBubble(walkMessages[walkIndex++%walkMessages.length]); walkBalloonTimer = setInterval(()=> showCatBubble(walkMessages[walkIndex++%walkMessages.length]), 5000); }
+function stopWalkingBalloons(){ if(walkBalloonTimer){ clearInterval(walkBalloonTimer); walkBalloonTimer=null; } }
+
+/* Initial messages sequence */
+const initialMessages = ["Está tão escuro aqui...","Por que estou sozinho nesse lugar?","Tem alguém aqui...?"];
+async function playInitialSequence(){
+  for(let i=0;i<initialMessages.length;i++){ showCatBubble(initialMessages[i],4800); await sleep(5000); }
+  initialSequenceDone = true;
+  if(assets.max) max.style.display = 'block';
+  const desiredWorldX = screenCenterX() - 2200;
+  justRevealed = true;
+  setWorldTranslate(desiredWorldX, true);
+}
+
+/* Modal typewriter */
+let tw = {text:'', idx:0, timer:null, speed:26, running:false};
+function typeStartModal(text, onComplete){
+  if(tw.timer) clearTimeout(tw.timer);
+  tw.text = text; tw.idx = 0; tw.running = true; maxModalText.textContent='';
+  (function step(){ if(tw.idx >= tw.text.length){ tw.running=false; if(onComplete) onComplete(); return; } maxModalText.textContent += tw.text[tw.idx++]; maxModalText.scrollTop = maxModalText.scrollHeight; tw.timer = setTimeout(step, tw.speed); })();
+}
+function typeStopModal(){ if(tw.timer) clearTimeout(tw.timer); tw.timer=null; if(tw.running){ maxModalText.textContent = tw.text; tw.running=false; } }
+function openMaxModal(){ if(!initialSequenceDone) return; maxModal.style.display='block'; if(assets.max) maxPortraitImg.src = assets.max; const full = `Eu te encontrei. E eu finalmente te encontrei.\nFico feliz que você tenha chegado até aqui.Venha, vamos sair da escuridão, tem algumas pessoas querendo te lembrar algo.`; typeStartModal(full); }
+maxModalClose.addEventListener('click', ()=>{ if(tw.running){ typeStopModal(); return; } maxModal.style.display='none'; setTimeout(()=> startPhotoSequence(), 260); });
+
+/* Proximity */
+function checkProximityOpen(){ if(!initialSequenceDone || proximityTriggered) return; const screenX = worldToScreenX(2200); const center = screenCenterX(); if(Math.abs(screenX - center) <= proximityThreshold){ if(!justRevealed){ proximityTriggered = true; openMaxModal(); } } }
+
+/* PHOTOS: text above image, frame auto-height so text pushes image down */
+const photos = [
+  {src:'abra1.png', text:'E só talvez... quase como uma certeza, não é um achismo ou exagero meu. Não saberia o que o futuro resguarda, mas no próximo ano eu quero te ver aqui. Eu quero que você se torne presente.'},
+  {src:'abra2.png', text:'Em meio a toda a sua jornada, em meio a todos os escuros que você passa e por mais que tenhamos nos aproximado de repente, você pode contar comigo. Algumas pessoas deixam de ser tudo, e as que menos esperamos se tornam algo além e você não é diferente.'},
+  {src:'abra3.png', text:'De todas as pessoas injustiçadas, você é a qual eu torço mais pra que seja bem vista assim como eu te vejo. Por mais que não pareça tanto, eu torço por você, e espero que todos reconheçam isso. Que todos percebam a ótima pessoa que você é ao se aproximar cada vez mais e te conhecer um pouco melhor. E é muito bom ter você novamente por aqui.'},
+  {src:'abra4.png', text:'E apesar de pouco falar e de pouco me aproximar, você tem esse efeito de aproximar pessoas e nunca saberia que eu ia estar numa família com tantos estranhos que se tornaram tudo e mais um pouco. Diferente de até o que você pensa, você sempre foi uma influência enorme e até como o Max sempre diz, você é alguém de se inspirar sempre.'},
+  {src:'abra_todos.png', text:'Talvez a minha vinda seja passageira, e talvez eu só apareça de relance pra te relembrar algumas coisas. E sabe... algumas pessoas te viram e simplesmente começaram a gostar de você. Alguém por aí ainda escuta a música que você apresentou e de trejeitos seus de falar. Alguém se apaixonou mais pela vida, de uma conversa com você. Alguém se sente em casa quando escuta sua voz; outras podem sentir tanta calmaria que até pegam num sono. E o mais bizarro, alguém usa as frases e palavras que você sempre fala, porque você deve ter ensinado coisa ou outra pra alguém que até hoje se perpetua na mente. Alguém criou coragem porque viu você tentando também, dando seu primeiro passo para coisas inacreditáveis. Alguém foi salvo por um gesto seu, mesmo que você não saiba como, ou o que fez. Existem vários alguém que você modificou, inspirou ou se perpetuou em suas vidas. E em todas elas, há um pouquinho de você porque você significa tanto que é assim, se impregna nos outros. E assim, você é esse tanto e mais um pouco que segue sendo uma dádiva tão especial pra mim e muitos. E aqui fica o meu relato também, que você se tornou esses exemplos todos e principalmente, virou uma pessoa que nunca me esquecerei jamais, seja em qualquer tempo da vida ou em qualquer lugar do mundo.'}
+];
+
+let photoIndex = 0;
+let photoTimer = null;
+let photoState = {text:'', idx:0, running:false, speed:20, frameEl:null, textEl:null};
+
+function preload(src){ return new Promise(r=>{ const i=new Image(); i.onload=()=>r(true); i.onerror=()=>r(false); i.src=src; }); }
+function clearPhotoContainer(){ photoFrameContainer.innerHTML=''; }
+
+function createPhotoFrame(photo){
+  const frame = document.createElement('div'); frame.className='photoFrame';
+  const textEl = document.createElement('div'); textEl.className='photoText'; textEl.textContent='';
+  frame.appendChild(textEl);
+  const wrap = document.createElement('div'); wrap.className='photoImageWrap';
+  const img = document.createElement('img'); img.className='photoImage'; img.alt='foto'; img.src = photo.src;
+  wrap.appendChild(img); frame.appendChild(wrap);
+  return {frame, textEl, img};
+}
+
+/* TYPEWRITER that keeps frame growing naturally; we scroll container so top of frame remains visible
+   This way the text grows and the image is pushed down continuously; user can scroll to see image */
+function photoTypeStart(fullText, textEl, frameEl, onComplete){
+  photoTypeStop();
+  photoState.text = fullText; photoState.idx = 0; photoState.running = true; photoState.frameEl = frameEl; photoState.textEl = textEl;
+  textEl.textContent = '';
+  function step(){
+    if(photoState.idx >= photoState.text.length){
+      photoState.running = false;
+      if(onComplete) onComplete();
+      return;
+    }
+    textEl.textContent += photoState.text[photoState.idx++];
+    // keep top of frame visible so user sees text growing and image moves down naturally
+    // We set scrollTop to frameEl.offsetTop (smoothness left to user scroll)
+    // Use immediate jump to keep typing responsive
+    photoFrameContainer.scrollTop = Math.max(0, frameEl.offsetTop - 8);
+    photoTimer = setTimeout(step, photoState.speed);
+  }
+  step();
+}
+function photoTypeStop(){
+  if(photoTimer) clearTimeout(photoTimer);
+  photoTimer = null;
+  if(photoState.running){
+    if(photoState.textEl) photoState.textEl.textContent = photoState.text;
+    photoState.running = false;
+  }
+}
+
+async function startPhotoSequence(){
+  await Promise.all(photos.map(p=>preload(p.src).catch(()=>false)));
+  photoIndex = 0; showPhotoAt(photoIndex);
+  photoSeq.style.display = 'block';
+  navNext.classList.remove('hidden'); navNext.setAttribute('aria-hidden','false'); continueBtn.style.display='none';
+}
+function showPhotoAt(i){
+  if(i<0||i>=photos.length) return;
+  clearPhotoContainer();
+  const p = photos[i];
+  const {frame, textEl, img} = createPhotoFrame(p);
+  photoFrameContainer.appendChild(frame);
+  // ensure start scrolled to top of the new frame
+  photoFrameContainer.scrollTop = 0;
+  // start typing; pass frame so we can set scrollTop to frame.offsetTop while typing
+  photoTypeStart(p.text||'', textEl, frame);
+  if(i>=photos.length-1){ navNext.classList.add('hidden'); navNext.setAttribute('aria-hidden','true'); continueBtn.style.display='block'; } else { navNext.classList.remove('hidden'); navNext.setAttribute('aria-hidden','false'); continueBtn.style.display='none'; }
+}
+
+/* nav handlers */
+navNext.addEventListener('click', ()=>{ if(photoState.running){ photoTypeStop(); return; } photoIndex++; if(photoIndex >= photos.length){ photoSeq.style.display='none'; continueBtn.style.display='none'; proximityTriggered=false; } else showPhotoAt(photoIndex); });
+continueBtn.addEventListener('click', ()=>{ photoSeq.style.display='none'; continueBtn.style.display='none'; proximityTriggered=false; });
+
+/* play audio */
+playBtn.addEventListener('click', async ()=>{ try{ await bgAudio.play(); const sc=document.getElementById('startControls'); if(sc) sc.style.display='none'; }catch(e){ console.warn('erro audio', e); } });
+
+/* sprite swap when moving */
+function swapSpriteWhileMoving(){ if(!assets.cat) return; const moving = Math.abs(speed)>0.05 || keys.right || keys.left; if(moving && assets.gif && !catImg.src.includes(assets.gif)) catImg.src = assets.gif; if(!moving && assets.cat && !catImg.src.includes(assets.cat)) catImg.src = assets.cat; }
+
+/* main loop */
+let last = performance.now();
+function mainLoop(now){
+  const dt = Math.min(60, now - last); last = now;
+  if(!dragging){ if(keys.right && !keys.left) speed = 1; else if(keys.left && !keys.right) speed = -1; else speed = 0; }
+  const pxPerSec = 220;
+  const dx = speed * pxPerSec * (dt/1000);
+  if(Math.abs(dx) > 0.0001){ setWorldTranslate(worldX - dx); if(justRevealed) justRevealed=false; if(!walkBalloonTimer) startWalkingBalloonsRepeat(); } else { stopWalkingBalloons(); }
+  swapSpriteWhileMoving(); checkProximityOpen(); requestAnimationFrame(mainLoop);
+}
+requestAnimationFrame(mainLoop);
+
+/* start initial */
+setTimeout(()=> { playInitialSequence().catch(e=>console.warn('initialSequence erro', e)); }, 300);
+max.addEventListener('click', ()=>{ if(!initialSequenceDone) return; openMaxModal(); });
+
+console.log('Arquivo carregado. Verifique: musica2.mp3, gato.png, max.png, abra*.png na mesma pasta.');
+</script>
+</body>
+</html>
